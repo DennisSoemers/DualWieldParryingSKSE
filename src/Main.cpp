@@ -71,7 +71,7 @@ SKSEPluginLoad(const LoadInterface* skse) {
     auto version = plugin->GetVersion();
     log::info("{} {} is loading...", plugin->GetName(), version);
 
-    Init(skse);
+    Init(skse, false);
 
     try {
         Settings::GetSingleton()->Load();
