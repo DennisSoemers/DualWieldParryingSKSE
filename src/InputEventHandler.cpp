@@ -186,7 +186,11 @@ bool InputEventHandler::IsModifierKeyPressed(uint32_t modifierKey) const {
     if (modifierKey < 255) {
         // Keyboard
         auto keyboard = RE::BSInputDeviceManager::GetSingleton()->GetKeyboard();
-        return (!keyboard || keyboard->IsPressed(modifierKey));
+        if (!keyboard) {
+            return true;
+        }
+        const auto& keys = keyboard->GetRuntimeData().curState;
+        return (modifierKey < sizeof(keys)) && ((keys[modifierKey] & 0x80) != 0);
     } else if (modifierKey < 266) {
         // Mouse
         auto mouse = RE::BSInputDeviceManager::GetSingleton()->GetMouse();

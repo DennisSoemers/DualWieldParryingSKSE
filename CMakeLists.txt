@@ -11,7 +11,9 @@ project(
         LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
+if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
+endif()
 
 include(GNUInstallDirs)
 
@@ -28,14 +30,14 @@ configure_file(
 set(sources
         src/Settings.cpp
         src/InputEventHandler.cpp
-        src/Main.cpp
-
-        ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
+        src/Main.cpp)
 
 source_group(
         TREE ${CMAKE_CURRENT_SOURCE_DIR}
         FILES
         ${sources})
+
+list(APPEND sources ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
 
 #########################################################################################################################
 ### Build options
@@ -45,10 +47,18 @@ message("Options:")
 ########################################################################################################################
 ## Configure target DLL
 ########################################################################################################################
-find_package(CommonLibSSE CONFIG REQUIRED)
-find_package(ryml CONFIG REQUIRED)
-find_path(ARTICUNO_INCLUDE_DIRS "articuno/articuno.h")
-find_path(SIMPLEINI_INCLUDE_DIRS "ConvertUTF.c")
+if (DEFINED DWP_COMMONLIB_ROOT AND NOT "${DWP_COMMONLIB_ROOT}" STREQUAL "")
+    add_subdirectory("${DWP_COMMONLIB_ROOT}" CommonLibSSE)
+    include("${DWP_COMMONLIB_ROOT}/cmake/CommonLibSSE.cmake")
+    if (NOT DEFINED SIMPLEINI_INCLUDE_DIRS)
+        find_path(SIMPLEINI_INCLUDE_DIRS "SimpleIni.h")
+    endif()
+else()
+    find_package(CommonLibSSE CONFIG REQUIRED)
+    find_package(ryml CONFIG REQUIRED)
+    find_path(ARTICUNO_INCLUDE_DIRS "articuno/articuno.h")
+    find_path(SIMPLEINI_INCLUDE_DIRS "ConvertUTF.c")
+endif()
 
 add_commonlibsse_plugin(${PROJECT_NAME} SOURCES ${sources})
 add_library("${PROJECT_NAME}::${PROJECT_NAME}" ALIAS "${PROJECT_NAME}")
@@ -65,9 +75,11 @@ target_include_directories(${PROJECT_NAME}
         PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 
-target_link_libraries(${PROJECT_NAME}
-        PRIVATE
-        ryml::ryml)
+if (TARGET ryml::ryml)
+    target_link_libraries(${PROJECT_NAME}
+            PRIVATE
+            ryml::ryml)
+endif()
 
 target_precompile_headers(${PROJECT_NAME}
         PRIVATE
@@ -82,7 +94,8 @@ install(TARGETS ${PROJECT_NAME}
 ########################################################################################################################
 ## Automatic plugin deployment
 ########################################################################################################################
-# Automatic deployment to FOMOD directory.
+# Automatic deployment to FOMOD directory (skipped when cross-compiling via DWP_COMMONLIB_ROOT).
+if (NOT (DEFINED DWP_COMMONLIB_ROOT AND NOT "${DWP_COMMONLIB_ROOT}" STREQUAL ""))
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(BUILD_NAME "Debug")
 else()
@@ -96,6 +109,7 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
 if(${CMAKE_BUILD_TYPE} STREQUAL Debug OR ${CMAKE_BUILD_TYPE} STREQUAL RelWithDebInfo)
     add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_PDB_FILE:${PROJECT_NAME}> "${CMAKE_CURRENT_SOURCE_DIR}/contrib/Distribution/Plugin${BUILD_NAME}/")
+endif()
 endif()
 file(GLOB_RECURSE OUTPUT_DLLS "${CMAKE_CURRENT_SOURCE_DIR}/contrib/Distribution/**/*.dll")
 file(GLOB_RECURSE OUTPUT_PDBS "${CMAKE_CURRENT_SOURCE_DIR}/contrib/Distribution/**/*.pdb")
